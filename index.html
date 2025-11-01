@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Эло-рейтинг (демо с сохранением) для Квиддича</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      max-width: 700px;
+      margin: 40px auto;
+      background: #9f8170;
+      color: #222;
+      line-height: 1.5;
+    }
+    h1 {
+      text-align: center;
+    }
+    input {
+      padding: 6px;
+      margin: 4px;
+      font-size: 14px;
+    }
+    button {
+      padding: 6px 12px;
+      margin: 4px;
+      cursor: pointer;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 20px;
+      background: white;
+    }
+    th, td {
+      padding: 8px;
+      border: 1px solid #ddd;
+      text-align: left;
+    }
+    th {
+      background: #eee;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Эло-рейтинг (демо) в Квиддиче</h1>
+  
+    <h2>Формула расчёта рейтинга Эло</h2>
+  <p>Новый рейтинг игрока рассчитывается по формуле:</p>
+  <pre>R_new = R_old + K × (S - E)</pre>
+  <ul>
+    <li><strong>R_old</strong> — текущий рейтинг игрока</li>
+    <li><strong>K</strong> — коэффициент изменения рейтинга (чем выше, тем сильнее изменение)</li>
+    <li><strong>S</strong> — фактический результат матча: 1 = победа, 0.5 = ничья, 0 = поражение</li>
+    <li><strong>E</strong> — ожидаемый результат, вычисляется как:
+      <br>
+      E = 1 / (1 + 10^((R_opponent - R_player)/400))
+    </li>
+  </ul>
+  <p>Пример: игрок A (R=1600) сыграл с игроком B (R=1800) и выиграл:</p>
+  <pre>
+E_A = 1 / (1 + 10^((1800 - 1600)/400)) ≈ 0.24
+R_A_new = 1600 + 20 * (1 - 0.24) ≈ 1615
+  </pre>
+
+  <div class="controls">
+    <input type="text" id="playerA" placeholder="Игрок A">
+    <input type="text" id="playerB" placeholder="Игрок B">
+    <input type="number" id="scoreA" placeholder="Результат (1, 0.5, 0)" step="0.5" min="0" max="1">
+    <button onclick="addMatch()"style="background:#cec0c0;color:black;">Добавить матч</button>
+    <button onclick="resetRatings()" style="background:#52412e;color:white;">Сбросить всё</button>
+  </div>
+
+  <table id="ratingTable">
+    <thead>
+      <tr>
+        <th>Игрок</th>
+        <th>Рейтинг</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <script>
+    const K = 20;
+    let ratings = {};
+
+    // --- Восстанавливаем данные из localStorage ---
+    if (localStorage.getItem("elo_ratings")) {
+      ratings = JSON.parse(localStorage.getItem("elo_ratings"));
+    }
+
+    function saveRatings() {
+      localStorage.setItem("elo_ratings", JSON.stringify(ratings));
+    }
+
+    function getRating(name) {
+      if (!ratings[name]) ratings[name] = 1000;
+      return ratings[name];
+    }
+
+    function expectedScore(rA, rB) {
+      return 1 / (1 + Math.pow(10, (rB - rA) / 400));
+    }
+
+    function updateElo(playerA, playerB, scoreA) {
+      const rA = getRating(playerA);
+      const rB = getRating(playerB);
+      const eA = expectedScore(rA, rB);
+      const eB = expectedScore(rB, rA);
+      const newRA = rA + K * (scoreA - eA);
+      const newRB = rB + K * ((1 - scoreA) - eB);
+      ratings[playerA] = Math.round(newRA);
+      ratings[playerB] = Math.round(newRB);
+      saveRatings();
+    }
+
+    function addMatch() {
+      const a = document.getElementById("playerA").value.trim();
+      const b = document.getElementById("playerB").value.trim();
+      const s = parseFloat(document.getElementById("scoreA").value);
+      if (!a || !b || isNaN(s)) {
+        alert("Введите имена игроков и результат!");
+        return;
+      }
+      updateElo(a, b, s);
+      renderTable();
+      document.getElementById("playerA").value = "";
+      document.getElementById("playerB").value = "";
+      document.getElementById("scoreA").value = "";
+    }
+
+    function resetRatings() {
+      if (confirm("Удалить все рейтинги?")) {
+        ratings = {};
+        saveRatings();
+        renderTable();
+      }
+    }
+
+    function renderTable() {
+      const tbody = document.querySelector("#ratingTable tbody");
+      tbody.innerHTML = "";
+      const sorted = Object.entries(ratings).sort((a, b) => b[1] - a[1]);
+      for (const [name, rating] of sorted) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${name}</td><td>${rating}</td>`;
+        tbody.appendChild(tr);
+      }
+    }
+
+    // --- Инициализация при загрузке ---
+    renderTable();
+  </script>
+</body>
+</html>
