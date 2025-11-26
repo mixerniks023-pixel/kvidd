@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Квиддич-сапёр 9x9</title>
+<style>
+body {
+  margin: 0;
+  font-family: sans-serif;
+  height: 100vh;
+  display: flex;
+  justify-content: center;
+  background-image: url('https://quidd.dhog.org/i/cream6.jpg');
+  background-color: #f5e9d4;
+}
+
+/* Заголовок */
+#header {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  text-align: center;
+}
+
+
+
+/* Меню */
+#menu {
+  background: rgba(245, 233, 212, 0.8);
+  padding: 12px;
+  border-radius: 10px;
+  box-shadow: 0 0 10px rgba(0,0,0,0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  color: #5a3e1b;
+}
+
+#menu button {
+  padding: 6px 10px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(255,255,255,0.5);
+  border: 1px solid #d4b98c;
+  border-radius: 5px;
+  color: #5a3e1b;
+}
+
+#menu button:hover {
+  background: rgba(255,255,255,0.8);
+}
+
+#menu svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Игровое поле */
+#game-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+#status { margin-bottom: 10px; font-weight: bold; }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(9, 32px);
+  grid-template-rows: repeat(9, 32px);
+  gap: 2px;
+  border: 4px solid #8B4513;
+  border-radius: 10px;
+  box-shadow: 4px 4px 10px rgba(0,0,0,0.5);
+  padding: 5px;
+  background: #f5e9d4;
+}
+
+.cell {
+  width: 32px;
+  height: 32px;
+  background: #e0d5c2;
+  border: 1px solid #aaa;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+  overflow: hidden;
+  position: relative;
+  transition: background 0.3s;
+}
+
+.cell.opened { background: #fdf6e3; }
+.cell.quaffle-highlight { animation: highlight 0.5s ease; }
+
+@keyframes highlight {
+  0% { background: #ffe3e3; }
+  100% { background: #fdf6e3; }
+}
+
+.cell svg {
+  width: 24px;
+  height: 24px;
+  opacity: 0;
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.cell.opened svg { opacity: 1; }
+
+.snitch svg { stroke: gold; fill: gold; }
+.quaffle svg { stroke: red; fill: red; }
+.bludger svg { stroke: black; fill: black; }
+.bludger_skull svg { stroke: black; fill: black; transform: scale(1); }
+.bludger_skull.opened svg { transform: scale(1.2); }
+
+/* Оверлей проигрыша */
+#lose-overlay {
+  position: fixed;
+  top:0; left:0;
+  width:100%; height:100%;
+  background: rgba(0,0,0,0.7);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 100;
+  display: none;
+}
+
+#lose-overlay img {
+  max-width: 80%;
+  max-height: 80%;
+  border: 3px solid white;
+  border-radius: 10px;
+}
+
+#lose-text {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: white;
+  font-weight: bold;
+  font-size: 20px;
+  text-shadow: 2px 2px 4px rgba(0,0,0,0.7);
+  z-index: 10;
+}
+/* Под контейнер меню + игровое поле */
+#main-container {
+  display: flex;
+  justify-content: flex-start; /* меню слева, поле справа */
+  align-items: flex-start;
+  gap: 15px; /* расстояние между меню и полем */
+  margin-top: 380px; /* отступ сверху, чтобы заголовок не налезал */
+}
+
+</style>
+</head>
+<body>
+<div id="header">
+  <img src="https://quidd.dhog.org/i/quidditch.png">
+</div>
+
+<div id="main-container">
+  <div id="menu">
+    <button onclick="startNewGame()">
+      <svg><use href="#bludger"></use></svg> Новая игра
+    </button>
+    <button onclick="resumeGame()">
+      <svg><use href="#quaffle"></use></svg> Продолжить
+    </button>
+    <button onclick="pauseGame()">
+      <svg><use href="#snitch"></use></svg> Пауза
+    </button>
+    <button onclick="showRules()">
+      <svg><use href="#quaffle"></use></svg> Правила игры
+    </button>
+  </div>
+
+  <div id="game-container">
+    <div id="status">Открыто клеток: 0</div>
+    <div class="grid" id="grid"></div>
+  </div>
+</div>
+
+<div id="lose-overlay">
+  <div id="lose-box" style="position: relative;">
+    <div id="lose-text">Все Бладжеры принадлежат Ласс!</div>
+    <img id="lose-image" src="">
+    <button id="close-lose" 
+            style="position: absolute; top: 5px; right: 5px; 
+                   background: red; color: white; border: none; 
+                   border-radius: 50%; width: 25px; height: 25px; 
+                   cursor: pointer; font-weight: bold;">×</button>
+  </div>
+</div>
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+<!-- Снитч -->
+<symbol id="snitch" viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="3" fill="gold" stroke="gold"/>
+  <path d="M9 12 L3 9 L3 15 Z" fill="gold"/>
+  <path d="M15 12 L21 9 L21 15 Z" fill="gold"/>
+</symbol>
+
+<!-- Бладжер: два маленьких черных кружка -->
+<symbol id="bludger" viewBox="0 0 24 24">
+  <circle cx="8" cy="12" r="3" fill="black" stroke="black"/>
+  <circle cx="16" cy="12" r="3" fill="black" stroke="black"/>
+</symbol>
+
+<!-- Квоффл: один большой красный кружок -->
+<symbol id="quaffle" viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="8" fill="red" stroke="red"/>
+</symbol>
+
+<!-- Бладжер череп (для проигрыша) -->
+<symbol id="bludger_skull" viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="8"/>
+  <circle cx="10" cy="11" r="1"/>
+  <circle cx="14" cy="11" r="1"/>
+  <path d="M10 15 L14 15"/>
+  <path d="M12 12 L12 15"/>
+</symbol>
+</svg>
+
+<script>
+document.getElementById('close-lose').addEventListener('click', () => {
+  document.getElementById('lose-overlay').style.display = 'none';
+});
+
+const SIZE = 9;
+const CELL_EMPTY = 'empty';
+const CELL_BLUDGER = 'bludger';
+const CELL_QUAFFLE = 'quaffle';
+const CELL_SNITCH = 'snitch';
+const CELL_OPENED = 'opened';
+
+let hasSnitch = false;
+let gameOver = false;
+let paused = false;
+let field = [];
+const loseImages = [
+  "https://i.ibb.co/pvzQy3FV/1000014946.jpg",
+  "https://i.ibb.co/tpYJGb1H/1000014947.jpg",
+  "https://i.ibb.co/CKTMQV7G/1000014967.jpg",
+  "https://i.ibb.co/FbCxcbs0/1000014990.jpg",
+  "https://i.ibb.co/GQ6hWZCy/1000014994.jpg"
+];
+
+function startNewGame() {
+  gameOver = false;
+  paused = false;
+  hasSnitch = false;
+  field = Array(SIZE).fill(null).map(()=>Array(SIZE).fill(CELL_EMPTY));
+  placeRandom(CELL_BLUDGER, 10);
+  placeRandom(CELL_QUAFFLE, 3);
+  placeRandom(CELL_SNITCH, 1);
+  hideLoseOverlay();
+  renderField();
+}
+
+function resumeGame() { paused=false; alert("Игра продолжается"); }
+function pauseGame() { paused=true; alert("Игра на паузе"); }
+function showRules() {
+  alert("Правила игры:\n\n- Бладжер = мина, открытие клетки с ним без снитча приводит к проигрышу.\n- Квоффл = раскрывает область вокруг себя без поражения.\n- Снитч = спасает один раз от бладжера.\n- Цель: открыть все безопасные клетки.");
+}
+
+function placeRandom(item, count) {
+  let placed=0;
+  while(placed<count){
+    const x=Math.floor(Math.random()*SIZE);
+    const y=Math.floor(Math.random()*SIZE);
+    if(field[y][x]===CELL_EMPTY){field[y][x]=item; placed++;}
+  }
+}
+
+const grid = document.getElementById('grid');
+for(let y=0;y<SIZE;y++){
+  for(let x=0;x<SIZE;x++){
+    const div=document.createElement('div');
+    div.className="cell";
+    div.id=`cell-${x}-${y}`;
+    div.addEventListener('click',()=>{ if(!paused) openCell(x,y); });
+    grid.appendChild(div);
+  }
+}
+
+function openCell(x,y){
+  if(gameOver || paused) return;
+  const cell = field[y][x];
+
+  if(cell===CELL_BLUDGER){
+    if(hasSnitch){ hasSnitch=false; field[y][x]=CELL_OPENED; alert("Снитч спасает! Один бладжер погашен."); }
+    else {
+      for(let i=0;i<SIZE;i++){
+        for(let j=0;j<SIZE;j++){
+          if(field[j][i]===CELL_BLUDGER) field[j][i]='bludger_skull';
+        }
+      }
+      field[y][x]='bludger_skull';
+      gameOver=true;
+      renderField();
+      showLoseOverlay();
+      alert("Вы наткнулись на бладжер! Игра окончена.");
+      return;
+    }
+  } else if(cell===CELL_QUAFFLE){ field[y][x]=CELL_OPENED; revealArea(x,y,2); }
+  else if(cell===CELL_SNITCH){ field[y][x]=CELL_OPENED; hasSnitch=true; alert("Вы нашли Снитч! Он сохранит вас при следующей смерти."); }
+  else if(cell===CELL_EMPTY){ field[y][x]=CELL_OPENED; }
+
+  renderField();
+  checkWin();
+}
+
+function revealArea(cx,cy,radius){
+  for(let y=cy-radius;y<=cy+radius;y++){
+    for(let x=cx-radius;x<=cx+radius;x++){
+      if(x>=0 && x<SIZE && y>=0 && y<SIZE){
+        if(field[y][x]!==CELL_BLUDGER && field[y][x]!==CELL_SNITCH){
+          field[y][x]=CELL_OPENED;
+          const div=document.getElementById(`cell-${x}-${y}`);
+          div.classList.add('quaffle-highlight');
+          setTimeout(()=>div.classList.remove('quaffle-highlight'),500);
+        }
+      }
+    }
+  }
+}
+
+function countAdjacentBludgers(x,y){
+  let count=0;
+  for(let dy=-1;dy<=1;dy++){
+    for(let dx=-1;dx<=1;dx++){
+      if(dx===0 && dy===0) continue;
+      let nx=x+dx, ny=y+dy;
+      if(nx>=0 && nx<SIZE && ny>=0 && ny<SIZE){
+        if(field[ny][nx]===CELL_BLUDGER) count++;
+      }
+    }
+  }
+  return count;
+}
+
+function renderField(){
+  let openedCount=0;
+  for(let y=0;y<SIZE;y++){
+    for(let x=0;x<SIZE;x++){
+      const cellDiv=document.getElementById(`cell-${x}-${y}`);
+      const type = field[y][x];
+      cellDiv.innerHTML="";
+      cellDiv.className="cell";
+      if(type===CELL_OPENED) cellDiv.classList.add('opened');
+      if(type===CELL_QUAFFLE) cellDiv.classList.add('quaffle');
+      if(type===CELL_SNITCH) cellDiv.classList.add('snitch');
+      if(type===CELL_BLUDGER) cellDiv.classList.add('bludger');
+      if(type==='bludger_skull') cellDiv.classList.add('bludger_skull','opened');
+
+      if(type!==CELL_EMPTY){
+        cellDiv.innerHTML=`<svg><use href="#${type===CELL_OPENED?CELL_EMPTY:type}"></use></svg>`;
+      }
+
+      if(type===CELL_OPENED){
+        const count=countAdjacentBludgers(x,y);
+        if(count>0){
+          const span=document.createElement('span');
+          span.style.position='absolute';
+          span.style.color='black';
+          span.style.fontWeight='bold';
+          span.style.fontSize='16px';
+          span.textContent=count;
+          cellDiv.appendChild(span);
+        }
+        openedCount++;
+      }
+    }
+  }
+  document.getElementById('status').textContent=`Открыто клеток: ${openedCount}`;
+}
+
+function checkWin(){
+  let safeCells=0, openedSafe=0;
+  for(let y=0;y<SIZE;y++){
+    for(let x=0;x<SIZE;x++){
+      if(field[y][x]!==CELL_BLUDGER && field[y][x]!=='bludger_skull'){
+        safeCells++;
+        if(field[y][x]===CELL_OPENED) openedSafe++;
+      }
+    }
+  }
+  if(openedSafe===safeCells && !gameOver){
+    gameOver=true;
+    alert("Поздравляем! Вы открыли все безопасные клетки и выиграли!");
+  }
+}
+
+function showLoseOverlay(){
+  const overlay=document.getElementById('lose-overlay');
+  const img=document.getElementById('lose-image');
+  const index=Math.floor(Math.random()*loseImages.length);
+  img.src=loseImages[index];
+  overlay.style.display='flex';
+}
+
+function hideLoseOverlay(){
+  document.getElementById('lose-overlay').style.display='none';
+}
+
+startNewGame();
+</script>
+</body>
+</html>
+
